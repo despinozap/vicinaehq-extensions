@@ -28,6 +28,7 @@ import {
   updateTask,
 } from "./api";
 import {
+  addDays,
   BUCKETS,
   bucketOf,
   dueLabel,
@@ -56,6 +57,24 @@ function readCachedTasks(key: string): Task[] | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Puts back the previous version of the given tasks (re-inserting deleted ones at
+ * their old position) and leaves every other task as it is now.
+ */
+function restore(current: Task[], previous: Task[], ids: number[]): Task[] {
+  const touched = new Set(ids);
+  const before = new Map(
+    previous.filter((t) => touched.has(t.id)).map((t) => [t.id, t]),
+  );
+  const result = current.map((t) => before.get(t.id) ?? t);
+  previous.forEach((t, index) => {
+    if (touched.has(t.id) && !result.some((r) => r.id === t.id)) {
+      result.splice(Math.min(index, result.length), 0, t);
+    }
+  });
+  return result;
 }
 
 export default function TodoListCommand() {
@@ -102,7 +121,7 @@ export default function TodoListCommand() {
     } catch (error) {
       if (isAuthError(error)) {
         setAuthError(error);
-      } else if (tasksRef.current.length > 0 || cached) {
+      } else if (tasksRef.current.length > 0 || cached?.length) {
         // Keep showing what we have.
         setIsOffline(true);
         await showToast({
@@ -127,13 +146,15 @@ export default function TodoListCommand() {
     optimistic: (current: Task[]) => Task[],
     remote: () => Promise<void>,
     failure: string,
+    ids?: number[],
   ) {
     const previous = tasksRef.current;
-    setTasks(optimistic(previous));
+    setTasks((current) => optimistic(current));
     try {
       await remote();
     } catch (error) {
-      setTasks(previous);
+      // Undo only the tasks this change touched, so other changes made meanwhile survive.
+      setTasks((current) => (ids ? restore(current, previous, ids) : previous));
       if (isAuthError(error)) {
         setAuthError(error);
         return;
@@ -159,6 +180,7 @@ export default function TodoListCommand() {
         current.map((t) => (t.id === task.id ? { ...t, ...changes } : t)),
       async () => replaceTask(await updateTask(task.id, changes)),
       failure,
+      [task.id],
     );
   }
 
@@ -212,6 +234,7 @@ export default function TodoListCommand() {
           await updateTask(task.id, { status: done ? "done" : "undone" }),
         ),
       done ? "Could not complete task" : "Could not reopen task",
+      [task.id],
     );
   }
 
@@ -232,11 +255,15 @@ export default function TodoListCommand() {
       (current) => current.filter((t) => t.id !== task.id),
       () => deleteTask(task.id),
       "Could not delete task",
+      [task.id],
     );
   }
 
   async function clearDone() {
-    const count = tasksRef.current.filter((t) => t.status === "done").length;
+    const doneIds = tasksRef.current
+      .filter((t) => t.status === "done")
+      .map((t) => t.id);
+    const count = doneIds.length;
     const confirmed = await confirmAlert({
       title: `Delete ${count} completed task${count === 1 ? "" : "s"}?`,
       message: "They will be permanently deleted.",
@@ -247,6 +274,7 @@ export default function TodoListCommand() {
       (current) => current.filter((t) => t.status !== "done"),
       deleteDoneTasks,
       "Could not clear tasks",
+      doneIds,
     );
   }
 
@@ -290,6 +318,8 @@ export default function TodoListCommand() {
     const b = next.findIndex((t) => t.id === target.id);
     [next[a], next[b]] = [target, current];
     setTasks(fresh);
+    // mutate() reads the ref; point it at the fresh list so a failure rolls back to it.
+    tasksRef.current = fresh;
     await mutate(
       () => next,
       () => reorderTasks(next.map((t) => t.id)),
@@ -561,9 +591,8 @@ export default function TodoListCommand() {
                     icon={Icon.ArrowRight}
                     onAction={() =>
                       void patch(task, {
-                        dueAt: new Date(
-                          new Date(task.dueAt!).getTime() + 86_400_000,
-                        ).toISOString(),
+                        // Calendar day, so the time stays the same across DST changes.
+                        dueAt: addDays(new Date(task.dueAt!), 1).toISOString(),
                       })
                     }
                   />

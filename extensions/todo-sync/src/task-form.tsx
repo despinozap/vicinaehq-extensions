@@ -13,6 +13,25 @@ import { PRIORITIES, REMINDERS } from "./format";
 
 const NONE = "none";
 
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * The picker receives its value serialized; a Date would arrive as UTC ISO
+ * ("…T18:00:00.000Z") and be shown that way until the field is left. Hand it
+ * the local wall time instead: "2026-12-09 15:00".
+ */
+function toPickerValue(date: Date): Date {
+  const local = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return local as unknown as Date;
+}
+
+/** The submitted value can be a Date or the untouched local string above. */
+function fromPickerValue(value: unknown): Date | null {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 type Props = {
   task?: Task;
   initialTitle?: string;
@@ -38,7 +57,7 @@ export function TaskForm({
       setTitleError("Title can't be empty");
       return false;
     }
-    const due = values["dueAt"] as Date | null | undefined;
+    const due = fromPickerValue(values["dueAt"]);
     const priority = String(values["priority"] ?? NONE);
     const reminder = String(values["reminderMinutes"] ?? NONE);
 
@@ -99,7 +118,11 @@ export function TaskForm({
         title="Due"
         type={Form.DatePicker.Type.DateTime}
         defaultValue={
-          task?.dueAt ? new Date(task.dueAt) : (initialDueAt ?? null)
+          task?.dueAt
+            ? toPickerValue(new Date(task.dueAt))
+            : initialDueAt
+              ? toPickerValue(initialDueAt)
+              : null
         }
       />
       <Form.Dropdown
