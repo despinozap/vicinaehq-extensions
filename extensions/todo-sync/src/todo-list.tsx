@@ -28,11 +28,9 @@ import {
   updateTask,
 } from "./api";
 import {
-  addDays,
   BUCKETS,
   bucketOf,
   dueLabel,
-  duePresets,
   fullDate,
   PRIORITIES,
   priorityInfo,
@@ -40,6 +38,7 @@ import {
   sortSection,
 } from "./format";
 import { parseQuickAdd } from "./parse";
+import { postponeOptions } from "./postpone";
 import { TaskForm } from "./task-form";
 
 const cache = new Cache();
@@ -257,6 +256,16 @@ export default function TodoListCommand() {
       "Could not delete task",
       [task.id],
     );
+  }
+
+  async function removeDueDate(task: Task) {
+    const confirmed = await confirmAlert({
+      title: "Remove due date?",
+      message: `"${task.title}" will no longer have a due date.`,
+      primaryAction: { title: "Remove", style: Alert.ActionStyle.Destructive },
+    });
+    if (!confirmed) return;
+    await patch(task, { dueAt: null });
   }
 
   async function clearDone() {
@@ -575,33 +584,21 @@ export default function TodoListCommand() {
                 icon={Icon.Calendar}
                 shortcut={{ modifiers: ["ctrl"], key: "t" }}
               >
-                {duePresets().map((preset) => (
+                {postponeOptions().map((option) => (
                   <Action
-                    key={preset.title}
-                    title={preset.title}
+                    key={option.title}
+                    title={`${option.title} (${dueLabel(option.date.toISOString())})`}
                     icon={Icon.Clock}
                     onAction={() =>
-                      void patch(task, { dueAt: preset.date.toISOString() })
+                      void patch(task, { dueAt: option.date.toISOString() })
                     }
                   />
                 ))}
                 {task.dueAt && (
                   <Action
-                    title="Postpone 1 Day"
-                    icon={Icon.ArrowRight}
-                    onAction={() =>
-                      void patch(task, {
-                        // Calendar day, so the time stays the same across DST changes.
-                        dueAt: addDays(new Date(task.dueAt!), 1).toISOString(),
-                      })
-                    }
-                  />
-                )}
-                {task.dueAt && (
-                  <Action
                     title="Remove Due Date"
                     icon={Icon.XMarkCircle}
-                    onAction={() => void patch(task, { dueAt: null })}
+                    onAction={() => void removeDueDate(task)}
                   />
                 )}
               </ActionPanel.Submenu>

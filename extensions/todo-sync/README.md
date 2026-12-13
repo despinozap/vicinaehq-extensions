@@ -27,7 +27,7 @@ screen that says which one it is, with an action to open the preferences and pas
 - **Details panel** - notes rendered as Markdown, plus status, priority, due date, reminder and timestamps
 - **Quick add with shortcuts** - type a task in the search bar and press `Enter`; the same works in the `Add Todo` command
 - **Full editing** - title, notes, due date and time, priority and reminder
-- **Due date presets** - in 1 or 3 hours, this evening, tomorrow morning, this Friday, next Monday, or postpone 1 day
+- **Set due date / postpone** (`Ctrl+T`) - 1, 3, 6 or 24 hours from now, always rounded up to the next half hour, or this evening (18:00), tonight (21:30) or tomorrow morning (09:00), all in timeline order
 - **Hide completed tasks** - the choice is remembered
 - **Works offline** - the last list is shown instantly and refreshed in the background; without a connection you
   still see your tasks
